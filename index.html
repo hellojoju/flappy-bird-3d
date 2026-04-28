@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>3D Flappy Bird</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { overflow: hidden; background: #000; font-family: 'Segoe UI', system-ui, sans-serif; }
+  canvas { display: block; }
+
+  #hud {
+    position: fixed; top: 0; left: 0; width: 100%; pointer-events: none;
+    display: flex; justify-content: center; padding: 40px 20px 0;
+    z-index: 10;
+  }
+  #score {
+    font-size: clamp(3rem, 8vw, 6rem);
+    font-weight: 800;
+    color: #fff;
+    text-shadow: 0 2px 20px rgba(0,0,0,0.5), 0 0 60px rgba(255,200,0,0.3);
+    letter-spacing: -2px;
+  }
+
+  #overlay {
+    position: fixed; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    background: rgba(0,0,0,0.55); backdrop-filter: blur(8px);
+    z-index: 20; transition: opacity 0.4s ease;
+  }
+  #overlay.hidden { opacity: 0; pointer-events: none; }
+
+  #overlay h1 {
+    font-size: clamp(2.5rem, 7vw, 5rem); font-weight: 900;
+    background: linear-gradient(135deg, #FFD700, #FF6B35);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    background-clip: text; margin-bottom: 12px;
+    text-shadow: none; filter: drop-shadow(0 4px 12px rgba(255,107,53,0.4));
+  }
+  #overlay p {
+    font-size: clamp(1rem, 2.5vw, 1.3rem); color: rgba(255,255,255,0.8);
+    margin-bottom: 30px;
+  }
+  #overlay .final-score {
+    font-size: clamp(1.2rem, 3vw, 1.6rem); color: #FFD700;
+    font-weight: 700; margin-bottom: 8px;
+  }
+  #overlay .best-score {
+    font-size: clamp(0.9rem, 2vw, 1.1rem); color: rgba(255,255,255,0.6);
+    margin-bottom: 12px;
+  }
+  #overlay .score-history {
+    font-size: clamp(0.8rem, 1.5vw, 0.95rem); color: rgba(255,255,255,0.5);
+    margin-bottom: 16px; text-align: left; padding: 0 20px;
+  }
+  #overlay .score-history .history-card {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 4px 12px; margin-bottom: 2px;
+    border-radius: 6px;
+    background: rgba(255,255,255,0.04);
+  }
+  #overlay .score-history .history-card.new-best {
+    background: rgba(255,215,0,0.1);
+    border: 1px solid rgba(255,215,0,0.2);
+  }
+  #overlay .score-history .history-rank {
+    width: 28px; text-align: center; font-weight: 700;
+    color: rgba(255,255,255,0.3);
+  }
+  #overlay .score-history .history-score {
+    font-weight: 700; color: rgba(255,255,255,0.7);
+  }
+  #overlay .score-history .history-card.new-best .history-score {
+    color: #FFD700;
+  }
+  #overlay .score-history .history-time {
+    font-size: 0.7rem; color: rgba(255,255,255,0.2);
+  }
+  #overlay button {
+    pointer-events: all; border: none; cursor: pointer;
+    padding: 14px 48px; border-radius: 50px;
+    background: linear-gradient(135deg, #FFD700, #FF6B35);
+    color: #fff; font-size: 1.2rem; font-weight: 700;
+    box-shadow: 0 8px 30px rgba(255,107,53,0.4);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  #overlay button:hover { transform: translateY(-2px); box-shadow: 0 12px 40px rgba(255,107,53,0.5); }
+  #overlay button:active { transform: translateY(0); }
+
+  #leaderboard {
+    position: fixed; top: 50%; left: 20px; transform: translateY(-50%);
+    background: rgba(0,0,0,0.45); backdrop-filter: blur(8px);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 12px; padding: 10px 14px;
+    z-index: 10; pointer-events: none;
+    transition: opacity 0.4s ease;
+  }
+  #leaderboard.hidden { opacity: 0; pointer-events: none; }
+  #leaderboard h3 {
+    font-size: 0.7rem; font-weight: 700; color: rgba(255,255,255,0.35);
+    text-transform: uppercase; letter-spacing: 1px;
+    margin-bottom: 6px; text-align: center;
+  }
+  #leaderboard table { border-collapse: collapse; }
+  #leaderboard tr { display: table-row; }
+  #leaderboard td {
+    padding: 3px 8px; font-size: 0.8rem; color: rgba(255,255,255,0.55);
+    white-space: nowrap;
+  }
+  #leaderboard .lb-rank {
+    text-align: center; font-weight: 700;
+    color: rgba(255,255,255,0.25); width: 28px;
+  }
+  #leaderboard .lb-score {
+    font-weight: 700; color: rgba(255,255,255,0.75);
+  }
+  #leaderboard .lb-time {
+    color: rgba(255,255,255,0.25); font-size: 0.7rem;
+  }
+  #leaderboard .lb-row.current-best .lb-score {
+    color: #FFD700;
+  }
+  #leaderboard .lb-empty td {
+    color: rgba(255,255,255,0.2); font-style: italic;
+    text-align: center; padding: 8px;
+  }
+</style>
+</head>
+<body>
+
+<div id="hud"><div id="score">0</div></div>
+
+<div id="leaderboard">
+  <h3>Top 5</h3>
+  <table id="lb-table"><tbody id="lb-body"></tbody></table>
+</div>
+
+<div id="overlay">
+  <h1>Flappy Bird 3D</h1>
+  <p>Click, tap, or press Space to flap</p>
+  <div id="game-over-section" style="display:none; text-align:center; margin-bottom: 20px;">
+    <div class="final-score" id="final-score"></div>
+    <div class="best-score" id="best-score"></div>
+    <div class="score-history" id="score-history" style="display:none;"></div>
+  </div>
+  <button id="start-btn">Start Game</button>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.163.0/build/three.module.js"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+// ── Config ──
+const GRAVITY = -6;
+const FLAP_VEL = 4;
+const PIPE_SPACING = 4;
+const BIRD_RADIUS = 0.4;
+const GROUND_Y = -6;
+const FIRST_PIPE_GAP_CENTER = 1.5; // First gap is fixed for fair start
+
+// ── Dynamic difficulty ──
+function getDifficulty(s) {
+  // score 0: easy, score 50+: nightmare
+  const t = Math.min(s / 50, 1); // 0..1
+  return {
+    pipeGap: 5 - t * 2.2,        // 5.0 → 2.8
+    pipeSpeed: 2.5 + t * 2.0,    // 2.5 → 4.5
+    gapCenterMin: -1 - t * 3,    // -1 → -4
+    gapCenterMax: 2 + t * 3,     // 2 → 5
+  };
+}
+
+// ── State ──
+let score = 0;
+let bestScore = parseInt(localStorage.getItem('flappy3d_best') || '0', 10);
+let gameState = 'idle'; // idle | playing | dead
+let birdVelY = 0;
+let pipeGroup;
+let nextPipeX = 6;
+const pipes = [];
+const MAX_HISTORY = 10;
+
+// ── Three.js setup ──
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x87CEEB, 0.012);
+
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 200);
+camera.position.set(0, 2, 14);
+camera.lookAt(0, 0, 0);
+
+// ── Lighting ──
+const ambient = new THREE.AmbientLight(0x8899BB, 0.8);
+scene.add(ambient);
+
+const sun = new THREE.DirectionalLight(0xFFF5E0, 2.5);
+sun.position.set(10, 20, 10);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -20; sun.shadow.camera.right = 20;
+sun.shadow.camera.top = 15; sun.shadow.camera.bottom = -10;
+sun.shadow.camera.near = 1; sun.shadow.camera.far = 50;
+scene.add(sun);
+
+const hemi = new THREE.HemisphereLight(0x87CEEB, 0x556633, 0.6);
+scene.add(hemi);
+
+// ── Sky dome ──
+const skyGeo = new THREE.SphereGeometry(80, 32, 32);
+const skyMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide,
+  uniforms: {
+    topColor: { value: new THREE.Color(0x0077FF) },
+    bottomColor: { value: new THREE.Color(0x87CEEB) },
+  },
+  vertexShader: `
+    varying vec3 vWorldPos;
+    void main() {
+      vec4 wp = modelMatrix * vec4(position, 1.0);
+      vWorldPos = wp.xyz;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: `
+    uniform vec3 topColor;
+    uniform vec3 bottomColor;
+    varying vec3 vWorldPos;
+    void main() {
+      float h = normalize(vWorldPos).y * 0.5 + 0.5;
+      gl_FragColor = vec4(mix(bottomColor, topColor, h), 1.0);
+    }
+  `
+});
+scene.add(new THREE.Mesh(skyGeo, skyMat));
+
+// ── Clouds ──
+function createCloud(x, y, z) {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true });
+  for (let i = 0; i < 5; i++) {
+    const s = 0.8 + Math.random() * 1.2;
+    const geo = new THREE.SphereGeometry(s, 8, 6);
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(i * 1.5 - 3, Math.random() * 0.6, Math.random() * 0.8);
+    m.scale.y = 0.5;
+    g.add(m);
+  }
+  g.position.set(x, y, z);
+  return g;
+}
+for (let i = 0; i < 12; i++) {
+  scene.add(createCloud(
+    (Math.random() - 0.5) * 80,
+    8 + Math.random() * 10,
+    -10 - Math.random() * 30
+  ));
+}
+
+// ── Ground ──
+const groundGeo = new THREE.PlaneGeometry(200, 40);
+const groundMat = new THREE.MeshStandardMaterial({ color: 0x4A7C3F, roughness: 0.9 });
+const ground = new THREE.Mesh(groundGeo, groundMat);
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = GROUND_Y;
+ground.position.z = -10;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// ground stripe
+const stripeGeo = new THREE.PlaneGeometry(200, 0.3);
+const stripeMat = new THREE.MeshStandardMaterial({ color: 0x3D6B34 });
+const stripe = new THREE.Mesh(stripeGeo, stripeMat);
+stripe.rotation.x = -Math.PI / 2;
+stripe.position.set(0, GROUND_Y + 0.01, 0);
+scene.add(stripe);
+
+// ── Bird ──
+const bird = new THREE.Group();
+
+// body
+const bodyGeo = new THREE.SphereGeometry(BIRD_RADIUS, 16, 12);
+const bodyMat = new THREE.MeshStandardMaterial({ color: 0xFFD700, roughness: 0.3, metalness: 0.1 });
+const body = new THREE.Mesh(bodyGeo, bodyMat);
+body.castShadow = true;
+bird.add(body);
+
+// belly
+const bellyGeo = new THREE.SphereGeometry(BIRD_RADIUS * 0.7, 12, 8);
+const bellyMat = new THREE.MeshStandardMaterial({ color: 0xFFF8DC, roughness: 0.5 });
+const belly = new THREE.Mesh(bellyGeo, bellyMat);
+belly.position.set(0, -0.12, 0.15);
+belly.scale.set(1, 0.8, 0.7);
+bird.add(belly);
+
+// eyes
+const eyeGeo = new THREE.SphereGeometry(0.12, 8, 8);
+const eyeMat = new THREE.MeshStandardMaterial({ color: 0xffffff });
+const pupilGeo = new THREE.SphereGeometry(0.06, 8, 8);
+const pupilMat = new THREE.MeshStandardMaterial({ color: 0x111111 });
+
+[-1, 1].forEach(side => {
+  const eye = new THREE.Mesh(eyeGeo, eyeMat);
+  eye.position.set(0.15 * side, 0.15, BIRD_RADIUS * 0.7);
+  bird.add(eye);
+  const pupil = new THREE.Mesh(pupilGeo, pupilMat);
+  pupil.position.set(0.15 * side, 0.15, BIRD_RADIUS * 0.85);
+  bird.add(pupil);
+});
+
+// beak
+const beakGeo = new THREE.ConeGeometry(0.1, 0.3, 8);
+const beakMat = new THREE.MeshStandardMaterial({ color: 0xFF6B35, roughness: 0.4 });
+const beak = new THREE.Mesh(beakGeo, beakMat);
+beak.rotation.x = Math.PI / 2;
+beak.position.set(0, 0, BIRD_RADIUS + 0.12);
+bird.add(beak);
+
+// wings
+const wingGeo = new THREE.BoxGeometry(0.15, 0.6, 0.35);
+const wingMat = new THREE.MeshStandardMaterial({ color: 0xFFA500, roughness: 0.5 });
+[-1, 1].forEach(side => {
+  const wing = new THREE.Mesh(wingGeo, wingMat);
+  wing.position.set(0.3 * side, 0, -0.05);
+  wing.rotation.z = side * 0.3;
+  wing.castShadow = true;
+  wing.name = `wing${side}`;
+  bird.add(wing);
+});
+
+bird.position.set(-4, 0, 0);
+scene.add(bird);
+
+// ── Pipe materials ──
+const pipeMat = new THREE.MeshStandardMaterial({ color: 0x2ECC40, roughness: 0.4, metalness: 0.1 });
+const pipeRimMat = new THREE.MeshStandardMaterial({ color: 0x27AE36, roughness: 0.3, metalness: 0.2 });
+
+function createPipePair(x, forceGapCenter) {
+  const group = new THREE.Group();
+  const diff = getDifficulty(score);
+  const gapCenter = forceGapCenter !== undefined
+    ? forceGapCenter
+    : diff.gapCenterMin + Math.random() * (diff.gapCenterMax - diff.gapCenterMin);
+  const gapTop = gapCenter + diff.pipeGap / 2;
+  const gapBottom = gapCenter - diff.pipeGap / 2;
+  const ceilingY = 10;
+
+  // top pipe: from ceiling down to gapTop
+  const topH = ceilingY - gapTop;
+  const topGeo = new THREE.CylinderGeometry(0.7, 0.7, Math.max(topH, 0.1), 12);
+  const topMesh = new THREE.Mesh(topGeo, pipeMat);
+  topMesh.position.set(0, ceilingY - topH / 2, 0);
+  topMesh.castShadow = true; topMesh.receiveShadow = true;
+  group.add(topMesh);
+
+  // top pipe rim (at gapTop)
+  const topRimGeo = new THREE.CylinderGeometry(0.85, 0.75, 0.3, 12);
+  const topRim = new THREE.Mesh(topRimGeo, pipeRimMat);
+  topRim.position.set(0, gapTop + 0.15, 0);
+  topRim.castShadow = true;
+  group.add(topRim);
+
+  // bottom pipe: from ground up to gapBottom
+  const botH = gapBottom - GROUND_Y;
+  const botGeo = new THREE.CylinderGeometry(0.7, 0.7, Math.max(botH, 0.1), 12);
+  const botMesh = new THREE.Mesh(botGeo, pipeMat);
+  botMesh.position.set(0, GROUND_Y + botH / 2, 0);
+  botMesh.castShadow = true; botMesh.receiveShadow = true;
+  group.add(botMesh);
+
+  // bottom pipe rim (at gapBottom)
+  const botRimGeo = new THREE.CylinderGeometry(0.85, 0.75, 0.3, 12);
+  const botRim = new THREE.Mesh(botRimGeo, pipeRimMat);
+  botRim.position.set(0, gapBottom - 0.15, 0);
+  botRim.castShadow = true;
+  group.add(botRim);
+
+  group.position.x = x;
+  group.userData = {
+    x, gapTop, gapBottom,
+    scored: false
+  };
+
+  scene.add(group);
+  pipes.push(group);
+}
+
+// ── Particles ──
+const particleCount = 60;
+const particleGeo = new THREE.BufferGeometry();
+const pPositions = new Float32Array(particleCount * 3);
+const pColors = new Float32Array(particleCount * 3);
+const pSizes = new Float32Array(particleCount);
+const pVelocities = [];
+
+for (let i = 0; i < particleCount; i++) {
+  pPositions[i * 3] = 0;
+  pPositions[i * 3 + 1] = -100;
+  pPositions[i * 3 + 2] = 0;
+  pColors[i * 3] = 1; pColors[i * 3 + 1] = 0.8; pColors[i * 3 + 2] = 0;
+  pSizes[i] = 0;
+  pVelocities.push({ x: 0, y: 0, z: 0, life: 0 });
+}
+particleGeo.setAttribute('position', new THREE.BufferAttribute(pPositions, 3));
+particleGeo.setAttribute('color', new THREE.BufferAttribute(pColors, 3));
+particleGeo.setAttribute('size', new THREE.BufferAttribute(pSizes, 1));
+
+const particleMat = new THREE.ShaderMaterial({
+  vertexColors: true,
+  transparent: true,
+  depthWrite: false,
+  uniforms: { uTime: { value: 0 } },
+  vertexShader: `
+    attribute float size;
+    attribute vec3 color;
+    varying vec3 vColor;
+    void main() {
+      vColor = color;
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      gl_PointSize = size * (200.0 / -mv.z);
+      gl_Position = projectionMatrix * mv;
+    }
+  `,
+  fragmentShader: `
+    varying vec3 vColor;
+    void main() {
+      float d = length(gl_PointCoord - 0.5);
+      if (d > 0.5) discard;
+      float alpha = 1.0 - smoothstep(0.0, 0.5, d);
+      gl_FragColor = vec4(vColor, alpha);
+    }
+  `
+});
+const particles = new THREE.Points(particleGeo, particleMat);
+scene.add(particles);
+
+function spawnParticles(x, y, z, count = 20) {
+  const pos = particleGeo.attributes.position.array;
+  const col = particleGeo.attributes.color.array;
+  const siz = particleGeo.attributes.size.array;
+  let spawned = 0;
+  for (let i = 0; i < particleCount && spawned < count; i++) {
+    if (pVelocities[i].life <= 0) {
+      pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z;
+      pVelocities[i] = {
+        x: (Math.random() - 0.5) * 4,
+        y: Math.random() * 5 + 2,
+        z: (Math.random() - 0.5) * 2,
+        life: 0.6 + Math.random() * 0.4
+      };
+      siz[i] = 0.3 + Math.random() * 0.4;
+      const hue = Math.random() * 0.15 + 0.08; // gold range
+      const c = new THREE.Color().setHSL(hue, 1, 0.6);
+      col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+      spawned++;
+    }
+  }
+  particleGeo.attributes.position.needsUpdate = true;
+  particleGeo.attributes.color.needsUpdate = true;
+  particleGeo.attributes.size.needsUpdate = true;
+}
+
+function updateParticles(dt) {
+  const pos = particleGeo.attributes.position.array;
+  const siz = particleGeo.attributes.size.array;
+  for (let i = 0; i < particleCount; i++) {
+    if (pVelocities[i].life > 0) {
+      pVelocities[i].life -= dt;
+      pVelocities[i].y += GRAVITY * 0.3 * dt;
+      pos[i * 3] += pVelocities[i].x * dt;
+      pos[i * 3 + 1] += pVelocities[i].y * dt;
+      pos[i * 3 + 2] += pVelocities[i].z * dt;
+      siz[i] *= 0.97;
+    } else {
+      pos[i * 3 + 1] = -100;
+      siz[i] = 0;
+    }
+  }
+  particleGeo.attributes.position.needsUpdate = true;
+  particleGeo.attributes.size.needsUpdate = true;
+}
+
+// ── DOM refs ──
+const scoreEl = document.getElementById('score');
+const overlay = document.getElementById('overlay');
+const startBtn = document.getElementById('start-btn');
+const gameOverSection = document.getElementById('game-over-section');
+const finalScoreEl = document.getElementById('final-score');
+const bestScoreEl = document.getElementById('best-score');
+const scoreHistoryEl = document.getElementById('score-history');
+const lbBody = document.getElementById('lb-body');
+const leaderboard = document.getElementById('leaderboard');
+
+function getHistory() {
+  return JSON.parse(localStorage.getItem('flappy3d_history') || '[]');
+}
+
+function renderLeaderboard(currentScore = -1) {
+  const history = getHistory()
+    .slice()
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 5);
+  if (history.length === 0) {
+    lbBody.innerHTML = '<tr class="lb-empty"><td>还没有记录，开始玩吧！</td></tr>';
+    return;
+  }
+  lbBody.innerHTML = history.map((entry, i) => {
+    const isCurrent = entry.score === currentScore && entry.isNewBest;
+    const rowClass = isCurrent ? ' class="lb-row current-best"' : '';
+    const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}.`;
+    return `<tr${rowClass}><td class="lb-rank">${medal}</td><td class="lb-score">${entry.score}</td><td class="lb-time">${entry.time}</td></tr>`;
+  }).join('');
+}
+
+renderLeaderboard();
+
+// ── Game logic ──
+function flap() {
+  if (gameState === 'dead') return;
+  if (gameState === 'idle') {
+    startGame();
+  }
+  birdVelY = FLAP_VEL;
+  spawnParticles(bird.position.x, bird.position.y, 0, 8);
+}
+
+function startGame() {
+  gameState = 'playing';
+  score = 0;
+  scoreEl.textContent = '0';
+  birdVelY = 0;
+  bird.position.set(-3, 0, 0);
+  nextPipeX = 5;
+  pipes.forEach(p => scene.remove(p));
+  pipes.length = 0;
+  // First pipe has a fixed, fair gap center
+  createPipePair(nextPipeX, FIRST_PIPE_GAP_CENTER);
+  nextPipeX += PIPE_SPACING;
+  overlay.classList.add('hidden');
+  gameOverSection.style.display = 'none';
+  scoreHistoryEl.style.display = 'none';
+  leaderboard.classList.remove('hidden');
+  startBtn.textContent = 'Start Game';
+}
+
+function die() {
+  gameState = 'dead';
+  const isNewBest = score > bestScore;
+  if (isNewBest) {
+    bestScore = score;
+    localStorage.setItem('flappy3d_best', bestScore.toString());
+  }
+
+  // Save score to history - keep top scores, not most recent
+  const history = JSON.parse(localStorage.getItem('flappy3d_history') || '[]');
+  history.push({
+    score,
+    time: new Date().toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
+    isNewBest
+  });
+  history.sort((a, b) => b.score - a.score);
+  if (history.length > MAX_HISTORY) history.length = MAX_HISTORY;
+  localStorage.setItem('flappy3d_history', JSON.stringify(history));
+
+  finalScoreEl.textContent = `Score: ${score}`;
+  bestScoreEl.textContent = `Best: ${bestScore}`;
+
+  // Refresh leaderboard with current score
+  renderLeaderboard(score);
+
+  // Render score history as cards
+  const sortedHistory = history.slice().sort((a, b) => b.score - a.score).slice(0, 5);
+  if (sortedHistory.length > 0) {
+    const medals = ['🥇', '🥈', '🥉', '4', '5'];
+    scoreHistoryEl.innerHTML = sortedHistory.map((entry, i) => {
+      const newBestClass = entry.isNewBest ? ' new-best' : '';
+      return `<div class="history-card${newBestClass}"><span class="history-rank">${medals[i] || i + 1}</span><span class="history-score">${entry.score}</span><span class="history-time">${entry.time}</span></div>`;
+    }).join('');
+    scoreHistoryEl.style.display = 'block';
+  }
+
+  gameOverSection.style.display = 'block';
+  startBtn.textContent = 'Play Again';
+  overlay.classList.remove('hidden');
+  leaderboard.classList.add('hidden');
+  spawnParticles(bird.position.x, bird.position.y, 0, 30);
+}
+
+function checkCollision() {
+  const bx = bird.position.x;
+  const by = bird.position.y;
+
+  if (by - BIRD_RADIUS < GROUND_Y) {
+    bird.position.y = GROUND_Y + BIRD_RADIUS;
+    return true;
+  }
+  if (by + BIRD_RADIUS > 10) {
+    return true;
+  }
+
+  for (const pipe of pipes) {
+    const { x, gapTop, gapBottom } = pipe.userData;
+    const pipeRadius = 0.7;
+    if (Math.abs(bx - x) < BIRD_RADIUS + pipeRadius) {
+      if (by - BIRD_RADIUS < gapBottom || by + BIRD_RADIUS > gapTop) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// ── Input ──
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space' || e.code === 'ArrowUp') { e.preventDefault(); flap(); }
+});
+
+window.addEventListener('pointerdown', e => {
+  if (e.target === startBtn) return;
+  flap();
+});
+
+startBtn.addEventListener('click', e => {
+  e.preventDefault();
+  e.stopPropagation();
+  startGame();
+});
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// ── Game loop ──
+const clock = new THREE.Clock();
+let wingTime = 0;
+
+function update() {
+  requestAnimationFrame(update);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  wingTime += dt;
+
+  if (gameState === 'playing') {
+    // bird physics
+    birdVelY += GRAVITY * dt;
+    bird.position.y += birdVelY * dt;
+
+    // bird tilt
+    const targetRot = THREE.MathUtils.clamp(birdVelY * 0.08, -0.6, 1.2);
+    bird.rotation.z = THREE.MathUtils.lerp(bird.rotation.z, -targetRot, dt * 8);
+    bird.rotation.y = Math.sin(wingTime * 2) * 0.05;
+
+    // wing animation
+    bird.children.forEach(c => {
+      if (c.name === 'wing-1') c.rotation.z = -0.3 + Math.sin(wingTime * 12) * 0.5;
+      if (c.name === 'wing1') c.rotation.z = 0.3 - Math.sin(wingTime * 12) * 0.5;
+    });
+
+    // move pipes
+    const diff = getDifficulty(score);
+    for (const pipe of pipes) {
+      pipe.position.x -= diff.pipeSpeed * dt;
+      pipe.userData.x -= diff.pipeSpeed * dt;
+
+      if (!pipe.userData.scored && pipe.userData.x < bird.position.x) {
+        pipe.userData.scored = true;
+        score++;
+        scoreEl.textContent = score.toString();
+        spawnParticles(bird.position.x, bird.position.y, 0, 12);
+      }
+    }
+
+    // remove offscreen pipes
+    while (pipes.length && pipes[0].position.x < -15) {
+      scene.remove(pipes.shift());
+    }
+
+    // spawn new pipes ahead — always ensure enough pipes are queued
+    // Use a fixed world-space horizon that grows, not bird-relative
+    const spawnHorizon = Math.max(bird.position.x + 30, nextPipeX + PIPE_SPACING * 3);
+    while (nextPipeX < spawnHorizon) {
+      createPipePair(nextPipeX);
+      nextPipeX += PIPE_SPACING;
+    }
+
+    // camera follows bird slightly
+    camera.position.y = THREE.MathUtils.lerp(camera.position.y, 2 + bird.position.y * 0.15, dt * 3);
+    camera.lookAt(bird.position.x * 0.3, bird.position.y * 0.2, 0);
+
+    if (checkCollision()) die();
+  } else if (gameState === 'idle') {
+    // idle bob
+    bird.position.y = 0.5 + Math.sin(wingTime * 2) * 0.3;
+    bird.rotation.z = 0;
+    bird.children.forEach(c => {
+      if (c.name === 'wing-1') c.rotation.z = -0.3 + Math.sin(wingTime * 3) * 0.2;
+      if (c.name === 'wing1') c.rotation.z = 0.3 - Math.sin(wingTime * 3) * 0.2;
+    });
+  } else if (gameState === 'dead') {
+    // bird falls
+    birdVelY += GRAVITY * dt;
+    bird.position.y += birdVelY * dt;
+    if (bird.position.y < GROUND_Y + BIRD_RADIUS) {
+      bird.position.y = GROUND_Y + BIRD_RADIUS;
+      birdVelY = 0;
+    }
+    bird.rotation.z = THREE.MathUtils.lerp(bird.rotation.z, -1.5, dt * 3);
+  }
+
+  updateParticles(dt);
+  renderer.render(scene, camera);
+}
+
+update();
+</script>
+</body>
+</html>
